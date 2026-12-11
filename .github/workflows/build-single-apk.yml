@@ -1,0 +1,89 @@
+name: Build single G1 APK (borrow official Lunacy assets)
+
+# Compiles the patched Kotlin shell from source, but takes the pieces that cannot be built
+# here (Palm's frameworks, rootfs, PDK runtime, native libs) from the official Lunacy release.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK pieces
+        run: |
+          set +o pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Apply G1 patch and bundle the game
+        run: |
+          chmod +x gradlew
+          # Repo root should hold g1-standalone.patch and com.glu.app.transg1_1.2.0_all.ipk
+          if [ -f g1-standalone.patch ] && git apply --check g1-standalone.patch 2>/dev/null; then
+            git apply g1-standalone.patch
+          else
+            echo "Patch missing or already applied; continuing"
+          fi
+          mkdir -p AndroidLuna/src/main/assets/kiosk
+          cp -n com.glu.app.transg1_1.2.0_all.ipk AndroidLuna/src/main/assets/kiosk/ || true
+          ls AndroidLuna/src/main/assets/kiosk/*.ipk
+          test -f AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt
+
+      - name: Download official Lunacy release APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ref
+          gh release download --repo webOSArchive/Lunacy \
+            --pattern 'AndroidLuna-arm32-release.apk' \
+            --pattern 'AndroidLuna-arm64-release.apk' \
+            --dir ref
+          ls -l ref
+
+      - name: Borrow built assets and native libraries
+        run: |
+          set -e
+          mkdir -p ref/a32 ref/a64 AndroidLuna/local-assets/apps AndroidLuna/local-jni
+          unzip -q ref/AndroidLuna-arm32-release.apk 'assets/*' 'lib/*' -d ref/a32
+          unzip -q ref/AndroidLuna-arm64-release.apk 'lib/*' -d ref/a64
+
+          # Assets: everything the source tree does not already provide.
+          # (src/main/assets is committed; assets/apps is generated from CoreApps.)
+          for d in ref/a32/assets/*; do
+            n=$(basename "$d")
+            [ "$n" = apps ] && continue
+            [ -e "AndroidLuna/src/main/assets/$n" ] && continue
+            cp -r "$d" AndroidLuna/local-assets/
+          done
+          # Extra apps the official build bundles beyond CoreApps.
+          for a in ref/a32/assets/apps/*; do
+            id=$(basename "$a")
+            [ -d "CoreApps/$id" ] || cp -r "$a" AndroidLuna/local-assets/apps/
+          done
+
+          # Native libraries for both ABIs.
+          cp -rn ref/a32/lib/. AndroidLuna/local-jni/
+          cp -rn ref/a64/lib/. AndroidLuna/local-jni/
+
+          echo "--- local-assets"; ls AndroidLuna/local-assets
+          echo "--- local-jni";    find AndroidLuna/local-jni -name '*.so' | sort
+
+      - name: Build APKs
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew --no-daemon :AndroidLuna:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: G1-single-APKs
+          path: out/AndroidLuna-*-debug.apk
