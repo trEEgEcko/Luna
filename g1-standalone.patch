@@ -76,6 +76,56 @@ diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/luna
          /** Kept in mailauth.h too (MAILAUTH_HANDLE). */
          const val HANDLE = "oauth2:"
          const val DEFAULT_BROKER = "https://oauth.wosa.link"
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/PdkWindow.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/PdkWindow.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/PdkWindow.kt	2026-12-11 08:26:53.460990155 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/PdkWindow.kt	2026-12-11 09:18:14.833611740 +0000
+@@ -96,7 +96,7 @@
+         setBackgroundColor(Color.BLACK)
+         @Suppress("DEPRECATION")
+         addView(frameView, AbsoluteLayout.LayoutParams(AbsoluteLayout.LayoutParams.MATCH_PARENT, AbsoluteLayout.LayoutParams.MATCH_PARENT, 0, 0))
+-        fixedOrientation = if (followsCard) null else if (landscapeDevice) "right" else "up"
++        fixedOrientation = if (followsCard) null else if (landscapeDevice) "landscape" else "up"
+         // A PDK app had the whole screen on webOS, no status bar (codepoet); the shell slides
+         // the bar away while the card is maximized, as for PalmSystem.enableFullScreenMode.
+         fullScreen = true
+@@ -137,7 +137,7 @@
+         // its top edge lands on the screen's right (measured 2026-10-03 with an 800 x 480
+         // buffer on a Pre3; the TouchPad's on 2026-10-02).
+         turn = if ((gw >= gh) == landscapeScreen) 0 else quarter()
+-        val o = if (followsCard) null else if (landscapeDevice) "right" else "up"
++        val o = if (followsCard) null else if (landscapeDevice) "landscape" else "up"
+         if (o != fixedOrientation) { fixedOrientation = o; shell.orientationRequested(this) }
+         gl?.turn(turn)
+         fitGl()
+@@ -169,6 +169,11 @@
+             v.measure(View.MeasureSpec.makeMeasureSpec(r.width(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(r.height(), View.MeasureSpec.EXACTLY))
+             v.layout(r.left, r.top, r.right, r.bottom)
+         }
++        // Kiosk: stretch the picture over the whole card instead of letterboxing it.
++        if (KIOSK_FILL && r.width() > 0 && r.height() > 0) {
++            v.pivotX = r.width() / 2f; v.pivotY = r.height() / 2f
++            v.scaleX = width.toFloat() / r.width(); v.scaleY = height.toFloat() / r.height()
++        }
+     }
+ 
+     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+@@ -565,7 +570,8 @@
+ 
+         @SuppressLint("ClickableViewAccessibility")
+         override fun onTouchEvent(e: MotionEvent): Boolean {
+-            val (r, rot) = placement()
++            val (placed, rot) = placement()
++            val r = if (KIOSK_FILL && gl != null) Rect(0, 0, width, height) else placed
+             val gw = host.width; val gh = host.height
+             if (r.width() <= 0 || r.height() <= 0 || gw <= 0) return true
+             fun send(i: Int, action: Int) {
+@@ -596,3 +602,6 @@
+  */
+ val isSurfaceDuo: Boolean get() = android.os.Build.MANUFACTURER.equals("Microsoft", ignoreCase = true) &&
+     android.os.Build.MODEL.startsWith("Surface Duo")
++
++/** Kiosk build: true stretches a GL game over the whole screen; false keeps its shape with black bars. */
++const val KIOSK_FILL = true
 diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt
 --- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt	1970-01-01 00:00:00.000000000 +0000
 +++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt	2026-12-11 09:05:00.242867075 +0000
@@ -115,9 +165,21 @@ diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/luna
 +        LunacyService.setBackgroundAsked(context)
 +    }
 +}
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/LunaSystem.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/LunaSystem.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/LunaSystem.kt	2026-12-11 08:26:53.461396010 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/LunaSystem.kt	2026-12-11 09:18:14.830683238 +0000
+@@ -210,7 +210,7 @@
+         // turning themselves by tilt - is what they draw right for there. As the Pre3's, GL
+         // games drew for a portrait screen and came out sideways and cut off (Atlantis, Worms,
+         // Where's My Water; codepoet, 2026-11-26).
+-        val pd = if (org.webosarchive.lunacy.card.isSurfaceDuo) DeviceProfile.TOUCHPAD else d
++        val pd = DeviceProfile.TOUCHPAD   // kiosk: the profile this game was measured on
+         val (w, h, dpi) = if (pd == DeviceProfile.PRE3) Triple(480, 800, 260) else Triple(1024, 768, 132)
+         return PdkRuntime(app, java.io.File(app.filesDir, "cryptofs/apps/usr/palm/applications"),
+             w, h, dpi, pd.platformVersion, pd.modelNameAscii, DeviceProfile.nduid(app), webos)
 diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt
 --- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt	2026-12-11 08:26:53.461558957 +0000
-+++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt	2026-12-11 08:26:55.064398568 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt	2026-12-11 09:18:14.829049737 +0000
 @@ -337,13 +337,10 @@
          // First Use, as a webOS device put it in front of a new owner: once, on the first
          // start, it asks for Android's permissions (LunacyService). After it has run, the
@@ -131,7 +193,30 @@ diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/luna
 +        // Kiosk build: no First Use, no storage prompt; install and open the bundled game.
 +        Kiosk.skipFirstUse(this)
          handleIntent(intent)
-+        cards.post { Kiosk.start(this, sys) { id -> launch(id) } }
++        cards.post { Kiosk.start(this, sys) { id -> shellHandler.post { lifecycle.launchFromOutside(sys.bootAppsToCome()) { lifecycle.openDirect(id) } } } }
      }
  
      override fun onDestroy() {
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellChrome.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellChrome.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellChrome.kt	2026-12-11 08:26:53.461575761 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellChrome.kt	2026-12-11 09:18:14.830160689 +0000
+@@ -708,7 +708,7 @@
+ 
+     override fun onCardView() {
+         // Leaving an app opened from Android's home screen goes back there (HomeScreenPins).
+-        if (cardHost.leavingDirect()) activity.moveTaskToBack(true)
++        if (cardHost.leavingDirect()) activity.finishAndRemoveTask()   // kiosk: leaving the game closes the app
+         hideKeyboard()
+         statusBar.title = StatusBar.CARRIER_TEXT
+         statusBar.setMode(if (launcherOpen) StatusBar.Mode.LAUNCHER else StatusBar.Mode.CARDS)
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/res/values/styles.xml Luna-main/AndroidLuna/src/main/res/values/styles.xml
+--- orig/AndroidLuna/src/main/res/values/styles.xml	2026-12-11 08:26:53.519298889 +0000
++++ Luna-main/AndroidLuna/src/main/res/values/styles.xml	2026-12-11 09:18:14.844935133 +0000
+@@ -11,6 +11,6 @@
+         drawn, so the bitmap isn't held for the session.
+     -->
+     <style name="Theme.Lunacy.Splash" parent="Theme.Lunacy">
+-        <item name="android:windowBackground">@drawable/splash</item>
++        <item name="android:windowBackground">@android:color/black</item>
+     </style>
+ </resources>
