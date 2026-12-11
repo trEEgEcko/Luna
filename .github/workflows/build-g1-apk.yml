@@ -17,10 +17,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK and NDK r28c
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+        run: |
+          set +o pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "cmdline-tools;latest" || true
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          ls "$ANDROID_HOME/ndk"
 
       - name: Install host tools
         run: sudo apt-get update && sudo apt-get install -y dpkg bzip2 make curl qemu-user-static
