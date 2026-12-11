@@ -1,0 +1,137 @@
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/build.gradle.kts Luna-main/AndroidLuna/build.gradle.kts
+--- orig/AndroidLuna/build.gradle.kts	2026-12-11 08:26:52.669682985 +0000
++++ Luna-main/AndroidLuna/build.gradle.kts	2026-12-11 08:26:55.067933790 +0000
+@@ -21,7 +21,7 @@
+     namespace = "org.webosarchive.lunacy"
+     compileSdk = 35
+     defaultConfig {
+-        applicationId = "org.webosarchive.lunacy"
++        applicationId = "com.you.g1awakening"
+         minSdk = 21
+         // targetSdk is the flavours' (below), one per ABI.
+         versionCode = buildNumber
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/AndroidManifest.xml Luna-main/AndroidLuna/src/main/AndroidManifest.xml
+--- orig/AndroidLuna/src/main/AndroidManifest.xml	2026-12-11 08:26:52.670037441 +0000
++++ Luna-main/AndroidLuna/src/main/AndroidManifest.xml	2026-12-11 08:26:55.071076304 +0000
+@@ -64,7 +64,7 @@
+     <uses-feature android:name="android.software.leanback" android:required="false" />
+     <application
+         android:name=".shell.LunacyApplication"
+-        android:label="Lunacy"
++        android:label="Transformers G1"
+         android:icon="@mipmap/ic_launcher"
+         android:banner="@drawable/tv_banner"
+         android:hardwareAccelerated="true"
+@@ -152,7 +152,7 @@
+              (BIND_DREAM_SERVICE); its label and the launcher icon are what Settings lists. -->
+         <!-- /media/internal's files, lent to the Android app a video is handed to (WebosLinks). -->
+         <provider android:name=".card.MediaFiles"
+-            android:authorities="org.webosarchive.lunacy.media"
++            android:authorities="com.you.g1awakening.media"
+             android:exported="false"
+             android:grantUriPermissions="true" />
+         <service android:name=".shell.ExhibitionDream"
+@@ -178,7 +178,7 @@
+             android:foregroundServiceType="mediaPlayback" />
+         <service android:name=".card.AndroidNotificationListener"
+             android:exported="true"
+-            android:label="Lunacy"
++            android:label="Transformers G1"
+             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+             <intent-filter>
+                 <action android:name="android.service.notification.NotificationListenerService" />
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/MediaFiles.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/MediaFiles.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/MediaFiles.kt	2026-12-11 08:26:53.460873820 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/MediaFiles.kt	2026-12-11 08:26:55.072951924 +0000
+@@ -48,7 +48,7 @@
+     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
+ 
+     companion object {
+-        const val AUTHORITY = "org.webosarchive.lunacy.media"
++        const val AUTHORITY = "com.you.g1awakening.media"
+         private const val PREFIX = "/media/internal/"
+ 
+         /** The content URI for a webOS path under /media/internal, or null for any other. */
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/Novacom.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/Novacom.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/Novacom.kt	2026-12-11 08:26:53.460925897 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/Novacom.kt	2026-12-11 08:26:55.074217635 +0000
+@@ -123,7 +123,7 @@
+ 
+     companion object {
+         /** The abstract socket the host's novacomd asks adb for. */
+-        const val SOCKET = "org.webosarchive.lunacy.novacomd"
++        const val SOCKET = "com.you.g1awakening.novacomd"
+         private var server: LocalServerSocket? = null
+         @Volatile private var current: Novacom? = null
+         private const val ROOT_UID = 0
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/OAuth.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/OAuth.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/OAuth.kt	2026-12-11 08:26:53.460934137 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/card/OAuth.kt	2026-12-11 08:26:55.075743532 +0000
+@@ -625,7 +625,7 @@
+     }
+ 
+     companion object {
+-        const val SERVICE = "org.webosarchive.lunacy.oauth"
++        const val SERVICE = "com.you.g1awakening.oauth"
+         /** Kept in mailauth.h too (MAILAUTH_HANDLE). */
+         const val HANDLE = "oauth2:"
+         const val DEFAULT_BROKER = "https://oauth.wosa.link"
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt	1970-01-01 00:00:00.000000000 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/Kiosk.kt	2026-12-11 08:26:55.021438805 +0000
+@@ -0,0 +1,35 @@
++package org.webosarchive.lunacy.shell
++
++import android.content.Context
++import android.util.Log
++import org.webosarchive.lunacy.card.LunacyService
++import java.io.File
++
++/**
++ * Single-app mode: the APK carries one webOS package (assets/kiosk/*.ipk). On start it skips
++ * First Use, installs the package if it is not installed yet, and launches its app.
++ */
++object Kiosk {
++    const val APP_ID = "com.glu.app.transg1"
++    private const val ASSET_DIR = "kiosk"
++    private const val TAG = "Kiosk"
++
++    /** Call once the shell is up (ShellActivity.onCreate, after chrome is built). */
++    fun start(context: Context, sys: LunaSystem, launch: (String) -> Unit) {
++        if (sys.registry.apps.any { it.id == APP_ID }) { launch(APP_ID); return }
++        val name = context.assets.list(ASSET_DIR)?.firstOrNull { it.endsWith(".ipk") }
++        if (name == null) { Log.w(TAG, "no .ipk in assets/$ASSET_DIR"); return }
++        val tmp = File(context.cacheDir, name)
++        context.assets.open("$ASSET_DIR/$name").use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
++        sys.install(tmp.absolutePath, banners = false) { r ->
++            tmp.delete()
++            if (r.error != null) Log.w(TAG, "install failed: ${r.error}") else launch(APP_ID)
++        }
++    }
++
++    /** First Use only asks for Android permissions a one-game build does not need. */
++    fun skipFirstUse(context: Context) {
++        LunacyService.setFirstUseDone(context)
++        LunacyService.setBackgroundAsked(context)
++    }
++}
+diff -ruN '--exclude=kiosk' orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt
+--- orig/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt	2026-12-11 08:26:53.461558957 +0000
++++ Luna-main/AndroidLuna/src/main/java/org/webosarchive/lunacy/shell/ShellActivity.kt	2026-12-11 08:26:55.064398568 +0000
+@@ -337,13 +337,10 @@
+         // First Use, as a webOS device put it in front of a new owner: once, on the first
+         // start, it asks for Android's permissions (LunacyService). After it has run, the
+         // shell asks for storage itself if it is still missing, as it did before First Use.
+-        if (!LunacyService.firstUseDone(this)) {
+-            cards.post { launch(LunacyService.FIRST_USE_APP) }
+-        } else {
+-            askForStorage()
+-        }
+-
++        // Kiosk build: no First Use, no storage prompt; install and open the bundled game.
++        Kiosk.skipFirstUse(this)
+         handleIntent(intent)
++        cards.post { Kiosk.start(this, sys) { id -> launch(id) } }
+     }
+ 
+     override fun onDestroy() {
